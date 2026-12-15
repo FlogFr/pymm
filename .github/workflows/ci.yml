@@ -1,0 +1,79 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  lint:
+    name: Lint & types
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: astral-sh/setup-uv@v6
+      - run: uv sync --python 3.13
+      - run: uv run ruff check .
+      - run: uv run ruff format --check .
+      - run: uv run mypy
+      - run: uv run mypy --python-version 3.14
+
+  test:
+    name: Python ${{ matrix.python }} / PostgreSQL ${{ matrix.postgres }}${{ matrix.resolution == 'lowest-direct' && ' / lowest deps' || '' }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.11", "3.12", "3.13", "3.14"]
+        postgres: ["18"]
+        resolution: ["highest"]
+        include:
+          - { python: "3.13", postgres: "15", resolution: "highest" }
+          - { python: "3.13", postgres: "16", resolution: "highest" }
+          - { python: "3.13", postgres: "17", resolution: "highest" }
+          # Oldest supported psycopg / psycopg-pool releases.
+          - { python: "3.11", postgres: "15", resolution: "lowest-direct" }
+    services:
+      postgres:
+        image: postgres:${{ matrix.postgres }}-alpine
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 2s
+          --health-timeout 5s
+          --health-retries 30
+    env:
+      POSEIDON_TEST_DSN: postgresql://postgres:postgres@localhost:5432/postgres
+      POSEIDON_TEST_REQUIRE_DB: "1"
+      POSEIDON_TEST_RESTART_CMD: docker restart ${{ job.services.postgres.id }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: astral-sh/setup-uv@v6
+        with:
+          python-version: ${{ matrix.python }}
+      - run: uv sync --python ${{ matrix.python }} --resolution ${{ matrix.resolution }}
+      - run: uv run coverage run -m pytest
+      - run: uv run coverage report
+
+  build:
+    name: Build distributions
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: astral-sh/setup-uv@v6
+      - run: uv build
+      - run: uvx twine check --strict dist/*
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist
+          path: dist/

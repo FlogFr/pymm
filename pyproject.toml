@@ -1,0 +1,132 @@
+[build-system]
+requires = ["hatchling>=1.27"]
+build-backend = "hatchling.build"
+
+[project]
+name = "poseidon-pg"
+dynamic = ["version"]
+description = "Simple, extensible, SQL-first PostgreSQL access: write SQL, get typed Python objects back. Not an ORM."
+readme = "README.md"
+license = "BSD-3-Clause"
+license-files = ["LICENSE"]
+requires-python = ">=3.11"
+authors = [{ name = "Florian Grignon" }]
+keywords = ["postgresql", "postgres", "sql", "database", "psycopg", "asyncio", "dataclass"]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Framework :: AsyncIO",
+    "Intended Audience :: Developers",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3 :: Only",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
+    "Programming Language :: SQL",
+    "Topic :: Database",
+    "Topic :: Database :: Front-Ends",
+    "Typing :: Typed",
+]
+dependencies = [
+    "psycopg>=3.2",
+    "psycopg-pool>=3.3",  # 3.3: credentials resolved at each new connection
+]
+
+[project.optional-dependencies]
+# Pre-built libpq bundled in the wheel: the easiest way to get started.
+binary = ["psycopg[binary]>=3.2"]
+# C speedups compiled against the system libpq.
+c = ["psycopg[c]>=3.2"]
+
+[project.urls]
+Source = "https://github.com/FlogFr/pymm"
+Issues = "https://github.com/FlogFr/pymm/issues"
+Changelog = "https://github.com/FlogFr/pymm/blob/master/CHANGELOG.md"
+
+[dependency-groups]
+dev = [
+    "psycopg[binary]>=3.2",
+    "pytest>=8.3",
+    "pytest-asyncio>=0.25",
+    "coverage[toml]>=7.6",
+    "mypy>=1.13",
+    "ruff>=0.8",
+    # Optional mapping targets exercised by the test-suite.
+    "attrs>=24.2",
+    "pydantic>=2.9",
+]
+
+[tool.hatch.version]
+path = "src/poseidon/__init__.py"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/poseidon"]
+
+[tool.hatch.build.targets.sdist]
+include = ["src/poseidon", "tests", "README.md", "CHANGELOG.md", "LICENSE"]
+
+# --------------------------------------------------------------------------
+# Tooling
+# --------------------------------------------------------------------------
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = ["-ra", "--strict-markers", "--strict-config"]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+markers = [
+    "db: needs a reachable PostgreSQL server (see POSEIDON_TEST_DSN)",
+    "chaos: kills connections or restarts the server on purpose",
+]
+filterwarnings = ["error"]
+
+[tool.coverage.run]
+source = ["poseidon"]
+branch = true
+
+[tool.coverage.report]
+show_missing = true
+skip_covered = true
+exclude_also = [
+    "if TYPE_CHECKING:",
+    "@overload",
+    "raise NotImplementedError",
+    "\\.\\.\\.",
+]
+
+[tool.mypy]
+strict = true
+python_version = "3.11"
+files = ["src/poseidon"]
+warn_unreachable = true
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = [
+    "E", "W", "F",  # pycodestyle, pyflakes
+    "I",            # isort
+    "B",            # bugbear
+    "UP",           # pyupgrade
+    "SIM",          # simplify
+    "RUF",          # ruff-specific
+    "ASYNC",        # async pitfalls
+    "PT",           # pytest style
+    "C4",           # comprehensions
+    "PIE",
+    "RET",
+]
+ignore = [
+    "RET505",    # "else" after "return" is sometimes clearer
+    "ASYNC109",  # async methods mirror psycopg's API, which takes `timeout` arguments
+]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = [
+    "B011",
+    "PT012",  # transaction blocks inside pytest.raises() are the point of many tests
+]

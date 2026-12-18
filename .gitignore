@@ -61,3 +61,10 @@ target/
 #Ipython Notebook
 .ipynb_checkpoints
 MANIFEST
+
+# Tooling
+.venv/
+.mypy_cache/
+.ruff_cache/
+.pytest_cache/
+uv.lock
